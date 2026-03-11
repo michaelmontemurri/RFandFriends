@@ -154,6 +154,64 @@ def test_fit_tracks_one_oob_mask_per_tree_with_boolean_sample_flags():
     assert any(np.any(mask) for mask in model.oob_masks)
 
 
+def test_fit_populates_oob_prediction_and_oob_score_for_regression():
+    X = np.array(
+        [
+            [0.0, 0.0],
+            [1.0, 0.0],
+            [2.0, 1.0],
+            [3.0, 1.0],
+            [4.0, 2.0],
+            [5.0, 2.0],
+            [6.0, 3.0],
+            [7.0, 3.0],
+        ]
+    )
+    y = np.array([0.0, 0.5, 1.0, 1.4, 2.2, 2.8, 4.0, 4.4])
+
+    model = CustomRandomForestRegressor(
+        n_trees=8,
+        max_depth=3,
+        forest_mode="classic",
+        random_state=13,
+    )
+    model.fit(X, y, n_jobs=1)
+
+    assert model.oob_prediction_.shape == (len(X),)
+    assert np.sum(~np.isnan(model.oob_prediction_)) >= 2
+    assert np.isfinite(model.oob_score_)
+
+
+def test_oob_prediction_averages_only_trees_where_sample_is_out_of_bag():
+    X = np.array([[0.0], [1.0], [2.0]])
+    y = np.array([10.0, 20.0, 30.0])
+
+    class StubTree:
+        def __init__(self, predictions):
+            self.predictions = predictions
+
+        def predict(self, subset):
+            row_ids = subset[:, 0].astype(int)
+            return np.array([self.predictions[row_id] for row_id in row_ids], dtype=float)
+
+    model = CustomRandomForestRegressor(n_trees=2, random_state=0)
+    model.X_ = X
+    model.y_ = y
+    model.trees = [
+        StubTree({0: 100.0, 2: 300.0}),
+        StubTree({1: 200.0, 2: 400.0}),
+    ]
+    model.oob_masks = [
+        np.array([True, False, True]),
+        np.array([False, True, True]),
+    ]
+
+    model._set_oob_predictions_and_score()
+
+    assert np.allclose(model.oob_prediction_, np.array([100.0, 200.0, 350.0]))
+    assert np.isfinite(model.oob_score_)
+
+
 def test_classic_mode_defaults_to_feature_subsampling():
     model = CustomRandomForestRegressor()
 

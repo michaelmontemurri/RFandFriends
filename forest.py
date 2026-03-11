@@ -1,5 +1,6 @@
 import numpy as np
 from joblib import Parallel, delayed, cpu_count
+from sklearn.metrics import r2_score
 
 from importance import feature_importances_mda, feature_importances_mdi
 from tree import DecisionTree
@@ -40,12 +41,16 @@ class CustomRandomForestRegressor:
         self.oob_masks = []
         self.X_ = None
         self.y_ = None
+        self.oob_prediction_ = None
+        self.oob_score_ = None
 
     def fit(self, X, y, n_jobs=1):
         X, y = self._validate_data(X, y)
 
         self.X_ = X
         self.y_ = y
+        self.oob_prediction_ = None
+        self.oob_score_ = None
 
         if self.random_state is None:
             tree_seeds = [None] * self.n_trees
@@ -81,6 +86,7 @@ class CustomRandomForestRegressor:
             )
             self.trees = [result[0] for result in results]
             self.oob_masks = [result[1] for result in results]
+        self._set_oob_predictions_and_score()
         return self
 
     def _validate_data(self, X, y):
@@ -121,3 +127,28 @@ class CustomRandomForestRegressor:
             random_state=random_state,
             fallback_random_state=self.random_state,
         )
+
+    def _set_oob_predictions_and_score(self):
+        n_samples = self.X_.shape[0]
+        oob_sum = np.zeros(n_samples, dtype=float)
+        oob_count = np.zeros(n_samples, dtype=int)
+
+        for tree, oob_mask in zip(self.trees, self.oob_masks):
+            if not np.any(oob_mask):
+                continue
+
+            tree_preds = tree.predict(self.X_[oob_mask])
+            oob_sum[oob_mask] += tree_preds
+            oob_count[oob_mask] += 1
+
+        oob_prediction = np.full(n_samples, np.nan, dtype=float)
+        valid_mask = oob_count > 0
+        if np.any(valid_mask):
+            oob_prediction[valid_mask] = oob_sum[valid_mask] / oob_count[valid_mask]
+
+        self.oob_prediction_ = oob_prediction
+
+        if np.sum(valid_mask) >= 2:
+            self.oob_score_ = r2_score(self.y_[valid_mask], oob_prediction[valid_mask])
+        else:
+            self.oob_score_ = np.nan
