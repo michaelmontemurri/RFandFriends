@@ -262,7 +262,7 @@ def test_subset_features_restricts_split_search_to_sampled_columns(monkeypatch):
     assert subset_tree.feature == 0
 
 
-def test_feature_importances_mdi_only_accumulates_root_level_splits():
+def test_feature_importances_mdi_accumulates_splits_across_the_full_tree():
     X = np.array(
         [
             [0.0, 0.0],
@@ -286,8 +286,9 @@ def test_feature_importances_mdi_only_accumulates_root_level_splits():
     mdi = model.feature_importances_mdi()
 
     assert 0 in mdi
-    assert 1 not in mdi
-    assert mdi[0] == pytest.approx(1.0)
+    assert 1 in mdi
+    assert mdi[0] > mdi[1] > 0.0
+    assert sum(mdi.values()) == pytest.approx(1.0)
 
 
 def test_feature_importances_mda_returns_one_value_per_feature_and_is_seeded():

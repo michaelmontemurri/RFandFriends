@@ -2,14 +2,23 @@ import numpy as np
 from sklearn.metrics import mean_squared_error
 
 
+def _collect_tree_impurity_reduction(tree, total_importance):
+    for feat, imp_val in tree.impurity_reduction.items():
+        total_importance[feat] = total_importance.get(feat, 0) + imp_val
+
+    if tree.left is not None:
+        _collect_tree_impurity_reduction(tree.left, total_importance)
+    if tree.right is not None:
+        _collect_tree_impurity_reduction(tree.right, total_importance)
+
+
 def feature_importances_mdi(trees):
     """
     MDI (Mean Decrease in Impurity)
     """
     total_importance = {}
     for tree in trees:
-        for feat, imp_val in tree.impurity_reduction.items():
-            total_importance[feat] = total_importance.get(feat, 0) + imp_val
+        _collect_tree_impurity_reduction(tree, total_importance)
 
     denom = sum(total_importance.values()) if total_importance else 1e-12
     for feat in total_importance:
