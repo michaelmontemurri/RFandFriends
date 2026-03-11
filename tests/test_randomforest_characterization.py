@@ -81,24 +81,25 @@ def test_forest_predictions_are_one_dimensional_and_stable_after_fit():
     )
     y = np.array([0.0, 1.0, 2.0, 2.5, 4.0, 5.0])
 
-    np.random.seed(11)
     model = CustomRandomForestRegressor(
         n_trees=5,
         max_depth=3,
         subset_features=False,
         forest_mode="classic",
+        random_state=11,
     )
-    model.fit(X, y, n_jobs=1)
+    returned = model.fit(X, y, n_jobs=1)
 
     preds_first = model.predict(X[:3])
     preds_second = model.predict(X[:3])
 
+    assert returned is model
     assert preds_first.shape == (3,)
     assert np.all(np.isfinite(preds_first))
     assert np.allclose(preds_first, preds_second)
 
 
-def test_seeded_fit_is_deterministic_for_predictions_and_oob_masks():
+def test_random_state_makes_fit_deterministic_for_predictions_and_oob_masks():
     X = np.array(
         [
             [0.0, 0.0, 0.0],
@@ -119,14 +120,12 @@ def test_seeded_fit_is_deterministic_for_predictions_and_oob_masks():
             max_depth=3,
             subset_features=True,
             forest_mode="classic",
+            random_state=23,
         )
         model.fit(X, y, n_jobs=1)
         return model.predict(X), [mask.copy() for mask in model.oob_masks]
 
-    np.random.seed(23)
     preds_a, masks_a = train_once()
-
-    np.random.seed(23)
     preds_b, masks_b = train_once()
 
     assert np.allclose(preds_a, preds_b)
@@ -139,12 +138,12 @@ def test_fit_tracks_one_oob_mask_per_tree_with_boolean_sample_flags():
     X = np.arange(30, dtype=float).reshape(15, 2)
     y = np.linspace(0.0, 1.0, 15)
 
-    np.random.seed(5)
     model = CustomRandomForestRegressor(
         n_trees=6,
         max_depth=2,
         subset_features=False,
         forest_mode="classic",
+        random_state=5,
     )
     model.fit(X, y, n_jobs=1)
 
@@ -155,12 +154,19 @@ def test_fit_tracks_one_oob_mask_per_tree_with_boolean_sample_flags():
     assert any(np.any(mask) for mask in model.oob_masks)
 
 
-def test_default_estimator_configuration_is_bagging_like_not_classic_rf():
+def test_classic_mode_defaults_to_feature_subsampling():
     model = CustomRandomForestRegressor()
 
-    # Lock in the current default, which diverges from standard RF behavior.
     assert model.forest_mode == "classic"
-    assert model.subset_features is False
+    assert model.subset_features is True
+
+
+def test_experimental_modes_keep_feature_subsampling_disabled_by_default():
+    pure_random_model = CustomRandomForestRegressor(forest_mode="pure_random")
+    totally_random_model = CustomRandomForestRegressor(forest_mode="totally_random")
+
+    assert pure_random_model.subset_features is False
+    assert totally_random_model.subset_features is False
 
 
 def test_subset_features_restricts_split_search_to_sampled_columns(monkeypatch):
@@ -243,12 +249,12 @@ def test_feature_importances_mda_returns_one_value_per_feature_and_is_seeded():
     )
     y = np.array([0.0, 0.5, 1.0, 1.2, 2.5, 2.9, 4.0, 4.5, 5.1, 5.7])
 
-    np.random.seed(19)
     model = CustomRandomForestRegressor(
         n_trees=5,
         max_depth=3,
         subset_features=False,
         forest_mode="classic",
+        random_state=19,
     )
     model.fit(X, y, n_jobs=1)
 

@@ -2,7 +2,8 @@ import numpy as np
 from joblib import Parallel, delayed, cpu_count
 from sklearn.metrics import mean_squared_error
 
-def bootstrap_sample(X, y):
+
+def bootstrap_sample(X, y, rng=None):
     """
     Create a bootstrap sample of X and y.
     Returns:
@@ -16,7 +17,8 @@ def bootstrap_sample(X, y):
     if y.shape[0] != n_samples:
         raise ValueError("X and y must have the same number of samples.")
 
-    indices = np.random.choice(n_samples, size=n_samples, replace=True)
+    rng = np.random if rng is None else rng
+    indices = rng.choice(n_samples, size=n_samples, replace=True)
     oob_mask = np.ones(n_samples, dtype=bool)
     oob_mask[indices] = False
 
@@ -39,7 +41,8 @@ class DecisionTree:
                  min_var=1e-7,
                  subset_features=False,
                  forest_mode="classic",
-                 cat_cols=None):
+                 cat_cols=None,
+                 rng=None):
         """
         :param max_depth: Maximum depth of the tree.
         :param min_var: Minimum variance threshold to stop splitting.
@@ -56,6 +59,7 @@ class DecisionTree:
         self.forest_mode = forest_mode.lower()
 
         self.cat_cols = set(cat_cols) if cat_cols else set()
+        self.rng = np.random if rng is None else rng
 
         # Tree structure
         self.left = None
@@ -89,7 +93,7 @@ class DecisionTree:
         if self.subset_features:
             n_features = X.shape[1]
             # Like Breiman's approach: pick sqrt(n_features) at random
-            features = np.random.choice(n_features, int(np.sqrt(n_features)), replace=False)
+            features = self.rng.choice(n_features, int(np.sqrt(n_features)), replace=False)
         else:
             features = np.arange(X.shape[1])
 
@@ -138,14 +142,16 @@ class DecisionTree:
                                  min_var=self.min_var,
                                  subset_features=self.subset_features,
                                  forest_mode=self.forest_mode,
-                                 cat_cols=self.cat_cols)
+                                 cat_cols=self.cat_cols,
+                                 rng=self.rng)
         self.left.fit(X[left_mask], y[left_mask], depth + 1)
 
         self.right = DecisionTree(max_depth=self.max_depth,
                                   min_var=self.min_var,
                                   subset_features=self.subset_features,
                                   forest_mode=self.forest_mode,
-                                  cat_cols=self.cat_cols)
+                                  cat_cols=self.cat_cols,
+                                  rng=self.rng)
         self.right.fit(X[right_mask], y[right_mask], depth + 1)
 
     def _find_best_split(self, X, y, features):
@@ -223,7 +229,7 @@ class DecisionTree:
         if len(features) == 0:
             return None, None, 0, False, None
 
-        feat = np.random.choice(features)
+        feat = self.rng.choice(features)
         gain = 0.0
         is_cat_split = (feat in self.cat_cols)
         cats_left = None
@@ -232,15 +238,15 @@ class DecisionTree:
             all_cats = np.unique(X[:, feat])
             if len(all_cats) <= 1:
                 return None, None, 0, False, None
-            subset_size = np.random.randint(1, len(all_cats))
-            cats_left = set(np.random.choice(all_cats, subset_size, replace=False))
+            subset_size = self.rng.randint(1, len(all_cats))
+            cats_left = set(self.rng.choice(all_cats, subset_size, replace=False))
             threshold = None
         else:
             col_vals = X[:, feat]
             min_val, max_val = np.min(col_vals), np.max(col_vals)
             if min_val == max_val:
                 return None, None, 0, False, None
-            threshold = np.random.uniform(min_val, max_val)
+            threshold = self.rng.uniform(min_val, max_val)
 
         return feat, threshold, gain, is_cat_split, cats_left
 
@@ -255,7 +261,7 @@ class DecisionTree:
         if len(all_feats) == 0:
             return None, None, 0, False, None
 
-        feat = np.random.choice(all_feats)
+        feat = self.rng.choice(all_feats)
         gain = 0.0
         is_cat_split = (feat in self.cat_cols)
         cats_left = None
@@ -264,15 +270,15 @@ class DecisionTree:
             all_cats = np.unique(X[:, feat])
             if len(all_cats) <= 1:
                 return None, None, 0, False, None
-            subset_size = np.random.randint(1, len(all_cats))
-            cats_left = set(np.random.choice(all_cats, subset_size, replace=False))
+            subset_size = self.rng.randint(1, len(all_cats))
+            cats_left = set(self.rng.choice(all_cats, subset_size, replace=False))
             threshold = None
         else:
             col_vals = X[:, feat]
             min_val, max_val = np.min(col_vals), np.max(col_vals)
             if min_val == max_val:
                 return None, None, 0, False, None
-            threshold = np.random.uniform(min_val, max_val)
+            threshold = self.rng.uniform(min_val, max_val)
 
         return feat, threshold, gain, is_cat_split, cats_left
 
@@ -286,7 +292,7 @@ class DecisionTree:
         if len(features) == 0:
             return None, None, 0, False, None
 
-        feat = np.random.choice(features)
+        feat = self.rng.choice(features)
 
         # If the chosen feature is categorical, no well-defined 'center'
         # You could skip or degrade to random subset. For simplicity, skip:
@@ -312,7 +318,7 @@ class DecisionTree:
         if len(features) == 0:
             return None, None, 0, False, None
 
-        feat = np.random.choice(features)
+        feat = self.rng.choice(features)
 
         if feat in self.cat_cols:
             # Not defined how to pick a "uniform" threshold for categories,
@@ -324,7 +330,7 @@ class DecisionTree:
         if min_val == max_val:
             return None, None, 0, False, None
 
-        threshold = np.random.uniform(min_val, max_val)
+        threshold = self.rng.uniform(min_val, max_val)
         gain = 0.0
         return feat, threshold, gain, False, None
 
@@ -362,9 +368,10 @@ class CustomRandomForestRegressor:
     def __init__(self,
                  n_trees=100,
                  max_depth=10,
-                 subset_features=False,
+                 subset_features=None,
                  forest_mode="classic",
-                 cat_cols=None):
+                 cat_cols=None,
+                 random_state=None):
         """
         :param n_trees: Number of trees in the forest.
         :param max_depth: Maximum depth of each tree.
@@ -376,9 +383,12 @@ class CustomRandomForestRegressor:
         print(f"Initializing RandomForestRegressor with forest_mode={forest_mode}")
         self.n_trees = n_trees
         self.max_depth = max_depth
-        self.subset_features = subset_features
         self.forest_mode = forest_mode.lower()
+        self.subset_features = (
+            self.forest_mode == "classic" if subset_features is None else subset_features
+        )
         self.cat_cols = set(cat_cols) if cat_cols else set()
+        self.random_state = random_state
 
         self.trees = []
         self.oob_masks = []
@@ -391,30 +401,41 @@ class CustomRandomForestRegressor:
         self.X_ = X
         self.y_ = y
 
-        def fit_one_tree(_):
-            X_boot, y_boot, oob_mask = bootstrap_sample(X, y)
+        if self.random_state is None:
+            tree_seeds = [None] * self.n_trees
+        else:
+            master_rng = np.random.RandomState(self.random_state)
+            tree_seeds = master_rng.randint(0, np.iinfo(np.int32).max, size=self.n_trees)
+
+        def fit_one_tree(seed):
+            tree_rng = np.random if seed is None else np.random.RandomState(seed)
+            X_boot, y_boot, oob_mask = bootstrap_sample(X, y, rng=tree_rng)
             tree = DecisionTree(
                 max_depth=self.max_depth,
                 min_var=1e-7,
                 subset_features=self.subset_features,
                 forest_mode=self.forest_mode,
-                cat_cols=self.cat_cols
+                cat_cols=self.cat_cols,
+                rng=tree_rng
             )
             tree.fit(X_boot, y_boot, depth=0)
             return tree, oob_mask
 
         if n_jobs == 1:
-            for _ in range(self.n_trees):
-                tree, oob_mask = fit_one_tree(_)
+            self.trees = []
+            self.oob_masks = []
+            for seed in tree_seeds:
+                tree, oob_mask = fit_one_tree(seed)
                 self.trees.append(tree)
                 self.oob_masks.append(oob_mask)
         else:
             n_jobs_eff = cpu_count() if n_jobs < 0 else n_jobs
             results = Parallel(n_jobs=n_jobs_eff)(
-                delayed(fit_one_tree)(i) for i in range(self.n_trees)
+                delayed(fit_one_tree)(seed) for seed in tree_seeds
             )
             self.trees = [r[0] for r in results]
             self.oob_masks = [r[1] for r in results]
+        return self
 
     def _validate_data(self, X, y):
         if not isinstance(X, np.ndarray):
@@ -460,7 +481,11 @@ class CustomRandomForestRegressor:
         MDA (Mean Decrease in Accuracy) using OOB samples.
         """
         if random_state is not None:
-            np.random.seed(random_state)
+            rng = np.random.RandomState(random_state)
+        elif self.random_state is not None:
+            rng = np.random.RandomState(self.random_state)
+        else:
+            rng = np.random
 
         if len(self.oob_masks) == 0:
             return {}
@@ -482,9 +507,9 @@ class CustomRandomForestRegressor:
 
             for feat in range(n_features):
                 perm_errors = []
-                X_oob_copy = np.copy(X_oob)
                 for _ in range(n_repeats):
-                    np.random.shuffle(X_oob_copy[:, feat])
+                    X_oob_copy = np.copy(X_oob)
+                    rng.shuffle(X_oob_copy[:, feat])
                     perm_pred = tree.predict(X_oob_copy)
                     perm_errors.append(mean_squared_error(y_oob, perm_pred))
 
@@ -496,4 +521,3 @@ class CustomRandomForestRegressor:
 
         importances /= n_trees_with_oob
         return {feat: val for feat, val in enumerate(importances)}
-
