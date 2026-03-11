@@ -1,9 +1,16 @@
+from typing import Any, Iterable, Optional, Set, Tuple
+
 from itertools import combinations
 
 import numpy as np
 
 
-def find_best_split(tree, X, y, features):
+SplitResult = Tuple[Optional[int], Optional[float], float, bool, Optional[Set[Any]]]
+
+
+def find_best_split(
+    tree: Any, X: np.ndarray, y: np.ndarray, features: Iterable[int]
+) -> SplitResult:
     """
     'classic' approach:
     Find the best split by checking all possible midpoints (numeric)
@@ -67,7 +74,9 @@ def find_best_split(tree, X, y, features):
     return best_feat, best_thr, best_gain, is_cat_split, cats_left
 
 
-def split_pure_random(tree, X, y, features):
+def split_pure_random(
+    tree: Any, X: np.ndarray, y: np.ndarray, features: Iterable[int]
+) -> SplitResult:
     """
     'pure_random' approach:
       - Pick a random feature from 'features'.
@@ -99,7 +108,9 @@ def split_pure_random(tree, X, y, features):
     return feat, threshold, gain, is_cat_split, cats_left
 
 
-def split_totally_random(tree, X, y, features):
+def split_totally_random(
+    tree: Any, X: np.ndarray, y: np.ndarray, features: Iterable[int]
+) -> SplitResult:
     """
     'totally_random' approach:
       - Pick ANY feature from the entire set of columns (not just 'features').
@@ -132,7 +143,9 @@ def split_totally_random(tree, X, y, features):
     return feat, threshold, gain, is_cat_split, cats_left
 
 
-def split_centered(tree, X, y, features):
+def split_centered(
+    tree: Any, X: np.ndarray, y: np.ndarray, features: Iterable[int]
+) -> SplitResult:
     """
     'centered' approach:
       - Choose exactly one feature from 'features' at random.
@@ -156,7 +169,9 @@ def split_centered(tree, X, y, features):
     return feat, threshold, gain, False, None
 
 
-def split_uniform(tree, X, y, features):
+def split_uniform(
+    tree: Any, X: np.ndarray, y: np.ndarray, features: Iterable[int]
+) -> SplitResult:
     """
     'uniform' approach:
       - Choose exactly one feature from 'features' at random.

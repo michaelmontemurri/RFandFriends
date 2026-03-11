@@ -1,7 +1,11 @@
+from typing import Optional, Tuple
+
 import numpy as np
 
 
-def bootstrap_sample(X, y, rng=None):
+def bootstrap_sample(
+    X: np.ndarray, y: np.ndarray, rng: Optional[np.random.RandomState] = None
+) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     """
     Create a bootstrap sample of X and y.
     Returns:

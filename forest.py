@@ -1,3 +1,5 @@
+from typing import Optional, Sequence
+
 import numpy as np
 from joblib import Parallel, delayed, cpu_count
 from sklearn.metrics import r2_score
@@ -9,7 +11,14 @@ from utils import bootstrap_sample
 
 class CustomRandomForestRegressor:
     """
-    Extended Random Forest supporting:
+    Regression forest with a standard random-forest mode plus experimental variants.
+
+    In "classic" mode, the estimator uses bootstrap sampling and defaults to
+    per-split feature subsampling, which makes the default configuration align
+    with a Breiman-style regression random forest.
+
+    The other modes keep the same bagging/bootstrap shell but replace the split
+    selection rule with experimental randomized alternatives:
       - 'classic'
       - 'pure_random'
       - 'totally_random'
@@ -20,13 +29,13 @@ class CustomRandomForestRegressor:
 
     def __init__(
         self,
-        n_trees=100,
-        max_depth=10,
-        subset_features=None,
-        forest_mode="classic",
-        cat_cols=None,
-        random_state=None,
-    ):
+        n_trees: int = 100,
+        max_depth: int = 10,
+        subset_features: Optional[bool] = None,
+        forest_mode: str = "classic",
+        cat_cols: Optional[Sequence[int]] = None,
+        random_state: Optional[int] = None,
+    ) -> None:
         print(f"Initializing RandomForestRegressor with forest_mode={forest_mode}")
         self.n_trees = n_trees
         self.max_depth = max_depth
@@ -44,7 +53,7 @@ class CustomRandomForestRegressor:
         self.oob_prediction_ = None
         self.oob_score_ = None
 
-    def fit(self, X, y, n_jobs=1):
+    def fit(self, X: np.ndarray, y: np.ndarray, n_jobs: int = 1) -> "CustomRandomForestRegressor":
         X, y = self._validate_data(X, y)
 
         self.X_ = X
@@ -89,7 +98,7 @@ class CustomRandomForestRegressor:
         self._set_oob_predictions_and_score()
         return self
 
-    def _validate_data(self, X, y):
+    def _validate_data(self, X: np.ndarray, y: np.ndarray):
         if not isinstance(X, np.ndarray):
             X = np.array(X)
         if not isinstance(y, np.ndarray):
@@ -104,7 +113,7 @@ class CustomRandomForestRegressor:
 
         return X, y
 
-    def predict(self, X):
+    def predict(self, X: np.ndarray) -> np.ndarray:
         X = np.array(X)
         if X.ndim != 2:
             raise ValueError("X must be 2D for prediction.")
@@ -117,7 +126,7 @@ class CustomRandomForestRegressor:
     def feature_importances_mdi(self):
         return feature_importances_mdi(self.trees)
 
-    def feature_importances_mda(self, n_repeats=5, random_state=None):
+    def feature_importances_mda(self, n_repeats: int = 5, random_state: Optional[int] = None):
         return feature_importances_mda(
             self.trees,
             self.oob_masks,
@@ -128,7 +137,7 @@ class CustomRandomForestRegressor:
             fallback_random_state=self.random_state,
         )
 
-    def _set_oob_predictions_and_score(self):
+    def _set_oob_predictions_and_score(self) -> None:
         n_samples = self.X_.shape[0]
         oob_sum = np.zeros(n_samples, dtype=float)
         oob_count = np.zeros(n_samples, dtype=int)

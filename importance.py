@@ -1,8 +1,10 @@
+from typing import Dict, Iterable, Optional
+
 import numpy as np
 from sklearn.metrics import mean_squared_error
 
 
-def _collect_tree_impurity_reduction(tree, total_importance):
+def _collect_tree_impurity_reduction(tree, total_importance: Dict[int, float]) -> None:
     for feat, imp_val in tree.impurity_reduction.items():
         total_importance[feat] = total_importance.get(feat, 0) + imp_val
 
@@ -12,7 +14,7 @@ def _collect_tree_impurity_reduction(tree, total_importance):
         _collect_tree_impurity_reduction(tree.right, total_importance)
 
 
-def feature_importances_mdi(trees):
+def feature_importances_mdi(trees: Iterable[object]) -> Dict[int, float]:
     """
     MDI (Mean Decrease in Impurity)
     """
@@ -26,7 +28,15 @@ def feature_importances_mdi(trees):
     return total_importance
 
 
-def feature_importances_mda(trees, oob_masks, X, y, n_repeats=5, random_state=None, fallback_random_state=None):
+def feature_importances_mda(
+    trees: Iterable[object],
+    oob_masks: Iterable[np.ndarray],
+    X: np.ndarray,
+    y: np.ndarray,
+    n_repeats: int = 5,
+    random_state: Optional[int] = None,
+    fallback_random_state: Optional[int] = None,
+) -> Dict[int, float]:
     """
     MDA (Mean Decrease in Accuracy) using OOB samples.
     """

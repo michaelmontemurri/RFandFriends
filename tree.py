@@ -1,3 +1,5 @@
+from typing import Any, Optional, Sequence, Set
+
 import numpy as np
 
 from splitters import (
@@ -11,8 +13,13 @@ from splitters import (
 
 class DecisionTree:
     """
-    A Decision Tree extended with multiple "forest_mode" options, including:
-      - "classic": Standard variance-minimizing splits (Breiman).
+    Regression tree used by the custom forest implementations.
+
+    "classic" uses impurity-minimizing splits and corresponds to the tree type
+    used in a standard Breiman-style random forest when the forest also enables
+    bootstrap sampling and per-split feature subsampling.
+
+    The remaining modes are experimental random-split variants:
       - "pure_random": Random thresholds for numeric; random subsets for categorical.
       - "totally_random": Random feature + random threshold, ignoring impurity.
       - "centered": Split at the midpoint of the chosen feature's current range.
@@ -22,30 +29,30 @@ class DecisionTree:
 
     def __init__(
         self,
-        max_depth=10,
-        min_var=1e-7,
-        subset_features=False,
-        forest_mode="classic",
-        cat_cols=None,
-        rng=None,
-    ):
+        max_depth: int = 10,
+        min_var: float = 1e-7,
+        subset_features: bool = False,
+        forest_mode: str = "classic",
+        cat_cols: Optional[Sequence[int]] = None,
+        rng: Optional[np.random.RandomState] = None,
+    ) -> None:
         self.max_depth = max_depth
         self.min_var = min_var
         self.subset_features = subset_features
         self.forest_mode = forest_mode.lower()
-        self.cat_cols = set(cat_cols) if cat_cols else set()
+        self.cat_cols: Set[int] = set(cat_cols) if cat_cols else set()
         self.rng = np.random if rng is None else rng
 
-        self.left = None
-        self.right = None
-        self.feature = None
-        self.threshold = None
-        self.categories_left = None
+        self.left: Optional["DecisionTree"] = None
+        self.right: Optional["DecisionTree"] = None
+        self.feature: Optional[int] = None
+        self.threshold: Optional[float] = None
+        self.categories_left: Optional[Set[Any]] = None
         self.is_categorical_split = False
-        self.value = None
+        self.value: Optional[float] = None
         self.impurity_reduction = {}
 
-    def fit(self, X, y, depth=0):
+    def fit(self, X: np.ndarray, y: np.ndarray, depth: int = 0) -> None:
         if X.shape[0] == 0:
             self.value = np.nan
             return
@@ -124,10 +131,10 @@ class DecisionTree:
         )
         self.right.fit(X[right_mask], y[right_mask], depth + 1)
 
-    def predict(self, X):
+    def predict(self, X: np.ndarray) -> np.ndarray:
         return np.array([self._predict_row(row) for row in X])
 
-    def _predict_row(self, row):
+    def _predict_row(self, row: np.ndarray) -> float:
         if self.value is not None:
             return self.value
 
