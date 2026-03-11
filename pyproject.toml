@@ -16,7 +16,15 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
+    "matplotlib>=3.8",
+    "pandas>=2.1",
     "pytest>=7.4",
+    "tabulate>=0.9",
+]
+benchmark = [
+    "matplotlib>=3.8",
+    "pandas>=2.1",
+    "tabulate>=0.9",
 ]
 
 [tool.pytest.ini_options]
